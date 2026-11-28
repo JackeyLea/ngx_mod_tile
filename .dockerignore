@@ -2,3 +2,8 @@ build/*
 !build/nginx-1.30.7.tar.gz
 .git/
 /tmp/
+# Runtime-mounted data must stay on the host, not inflate the image.
+data/
+.osm-carto/data/
+.osm-carto/fonts/
+.osm-carto/.git/

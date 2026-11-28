@@ -302,6 +302,84 @@ import and real 256x256 rendering work, and both the demo (8096) and real map
 is installed explicitly because the style's optional remote font download is
 not always reachable.
 
+### Runtime host mounts
+
+Add `docker-compose.runtime-mounts.yml` as the last override to keep fonts,
+styles, web assets, PBF input, database and rendered tiles on the host instead
+of storing them only inside images or named volumes:
+
+```sh
+docker compose -p ngx_mod_tile_u26 \
+    -f docker-compose.yml \
+    -f docker-compose.ubuntu26.yml \
+    -f docker-compose.runtime-mounts.yml \
+    up -d --build db import osm-renderd osm-tileserver
+```
+
+Runtime paths:
+
+| Host path | Container path | Mode |
+|---|---|---|
+| `.osm-carto/` (includes `fonts/`) | `/opt/osm-carto` | read-write; import writes `project.mml`/`mapnik.xml` |
+| `docker/index.html` | `/usr/local/nginx/html/index.html` | read-only |
+| `docker/leaflet/` | `/usr/local/nginx/html/leaflet` | read-only |
+| `maps/` | `/maps` | read-only |
+| `data/osm/gisdb/` | `/var/lib/postgresql/data` | read-write |
+| `data/osm/tiles/` | `/data/tiles` for the real stack | read-write |
+| `data/osm/renderd-run/` | `/run/renderd` | read-write |
+| `data/demo/tiles/` | `/data/tiles` for the demo stack | read-write |
+
+The first switch from named volumes to host directories starts with fresh host
+data; existing named-volume contents are not migrated automatically. `data/`
+is git-ignored. The extracted Leaflet files under `docker/leaflet/` are the
+runtime web source; `docker/leaflet.tgz` remains available for rebuilding them.
+
+When all five upstream archives are present in `.osm-carto/data/`, the import
+entrypoint automatically generates a local `file://` manifest and runs
+`get-external-data.py --cache`; no external-data download is attempted and the
+ZIP files are preserved for later imports. Before selecting this offline path,
+`verify-external-data.sh` checks every file against the pinned SHA-256 values in
+`docker/external-data.manifest`; missing or mismatched files cause a clear
+fallback to the upstream URLs.
+
+To prepare or repair the archives on the host, run:
+
+```sh
+./docker/prepare-external-data.sh
+```
+
+For each manifest entry, an existing file with a matching hash is skipped. A
+missing file is downloaded to a `.part` file and moved into place only after its
+hash matches. A mismatched existing file is preserved as
+`<name>.invalid-<timestamp>` before the correct archive is fetched. The Ubuntu
+26.04 build also sets `SKIP_FONT_DOWNLOAD=1`, so preloaded `.osm-carto/fonts` or
+the system Noto fonts are used without another font download. Runtime data
+directories are excluded by `.dockerignore` to keep them out of the image.
+
+Fonts use the same download/skip/verify model through `docker/fonts.manifest`
+(104 entries, including CJK and the Noto Emoji/Hanazono ZIP members):
+
+```sh
+./docker/prepare-fonts.sh
+```
+
+The first run pins an empty manifest hash from an existing good local font or a
+newly downloaded font, establishing the local SHA-256 baseline. Subsequent runs
+skip matching files and replace only missing or mismatched files; mismatched old
+files are preserved as `.invalid-<timestamp>`. `verify-fonts.sh` requires every
+entry to have a pinned, matching hash. During non-offline builds, the Dockerfile
+uses a fully verified preloaded set when available and otherwise falls back to
+the upstream `get-fonts.sh` behavior.
+
+For broad coverage without downloading upstream fonts individually, the
+renderer image also installs the complete APT font set: Noto Core/Extra, Noto
+UI Core/Extra, Noto CJK, Noto Color Emoji, Noto Mono, Hanazono and DejaVu.
+`prepare-system-fonts.sh` copies the installed TTF, OTF and TTC files into
+`/opt/osm-carto/fonts` at build time and again into the runtime-mounted
+`.osm-carto/fonts` at startup. Existing files are never overwritten. The current
+image exposes 2408 font files, including CJK collections, color Emoji and
+HanaMinA/B.
+
 All source fetches default to CN mirrors: apt → `mirrors.cloud.tencent.com`,
 npm/cartotool → `registry.npmmirror.com`, Leaflet → npmmirror tarball,
 PostGIS image → `docker.m.daocloud.io`. The openstreetmap-carto repo is

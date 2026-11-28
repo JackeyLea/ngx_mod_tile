@@ -1,0 +1,48 @@
+# Runtime host mounts for fonts, styles, web assets and OSM data.
+#
+# Combine after the normal/Ubuntu 26.04 file, for example:
+#   docker compose -p ngx_mod_tile_u26 \
+#     -f docker-compose.yml \
+#     -f docker-compose.ubuntu26.yml \
+#     -f docker-compose.runtime-mounts.yml \
+#     up -d --build db import osm-renderd osm-tileserver
+#
+# The .osm-carto mount is read-write because import writes project.mml and
+# mapnik.xml. Web assets and PBF inputs remain read-only.
+
+services:
+  renderd:
+    volumes: !override
+      - ./data/demo/tiles:/data/tiles
+
+  tileserver:
+    volumes: !override
+      - ./data/demo/tiles:/data/tiles
+      - ./docker/index.html:/usr/local/nginx/html/index.html:ro
+      - ./docker/leaflet:/usr/local/nginx/html/leaflet:ro
+
+  db:
+    volumes: !override
+      - ./data/osm/gisdb:/var/lib/postgresql/data
+
+  import:
+    volumes: !override
+      - ./maps:/maps:ro
+      - ./.osm-carto:/opt/osm-carto
+
+  osm-renderd:
+    volumes: !override
+      - ./data/osm/tiles:/data/tiles
+      - ./data/osm/renderd-run:/run/renderd
+      - ./.osm-carto:/opt/osm-carto
+      - ./docker/renderd.conf:/etc/renderd/renderd.conf:ro
+
+  osm-tileserver:
+    environment:
+      GENERATE_DEMO_STORE: "no"
+    volumes: !override
+      - ./data/osm/tiles:/data/tiles
+      - ./data/osm/renderd-run:/run/renderd
+      - ./docker/renderd.conf:/etc/renderd/renderd.conf:ro
+      - ./docker/index.html:/usr/local/nginx/html/index.html:ro
+      - ./docker/leaflet:/usr/local/nginx/html/leaflet:ro

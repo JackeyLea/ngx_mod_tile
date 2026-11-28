@@ -1,0 +1,6 @@
+# URL|relative path below .osm-carto|SHA-256
+https://osmdata.openstreetmap.de/download/simplified-water-polygons-split-3857.zip|data/simplified-water-polygons-split-3857.zip|d07abe785cd5e15fe41776aa6cbb43078eea1392964fead821c3396981677bdb
+https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip|data/water-polygons-split-3857.zip|fc5fecaccb9683c1049396b06c1084d5084d661c93c93fb2725c8e006e877884
+https://osmdata.openstreetmap.de/download/antarctica-icesheet-polygons-3857.zip|data/antarctica-icesheet-polygons-3857.zip|21bbcf49b5dee47c15da21f420c5fc8df90ecf676314f8d441023db573ae7e65
+https://osmdata.openstreetmap.de/download/antarctica-icesheet-outlines-3857.zip|data/antarctica-icesheet-outlines-3857.zip|19b4bb52345f4040e369d656ac0fa1e317a7b50a8e2f14d512c50df0d4e83fee
+https://naturalearth.s3.amazonaws.com/110m_cultural/ne_110m_admin_0_boundary_lines_land.zip|data/ne_110m_admin_0_boundary_lines_land.zip|bb2954981570498a4b4344f8e83fa54caa5858e15e800094112407d2bd2f940d

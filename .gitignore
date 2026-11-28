@@ -58,6 +58,7 @@ build/
 
 # python
 *.pyc
+data/
 maps/*.pbf
 maps/*.md5
 maps/*.complete

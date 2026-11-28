@@ -24,6 +24,7 @@ ARG NPM_REGISTRY=https://registry.npmmirror.com
 ARG GH_PROXY=
 ARG OSCARTO_VERSION=v5.9.0
 ARG CARTO_VERSION=1.2.0
+ARG SKIP_FONT_DOWNLOAD=0
 
 # Ubuntu deb822 sources use https://archive.ubuntu.com but the bare
 # image has no CA certificates: bootstrap certificates from the default http
@@ -36,17 +37,23 @@ RUN sed -i "s|https\?://archive.ubuntu.com/ubuntu/|http://${APT_MIRROR}/ubuntu/|
             s|https\?://security.ubuntu.com/ubuntu/|http://${APT_MIRROR}/ubuntu/|g" \
         /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get update && apt-get install -y --no-install-recommends \
-        renderd mapnik-utils \
+        renderd mapnik-utils gdal-bin \
         osm2pgsql postgresql-client \
         npm nodejs \
         python3 python3-psycopg2 python3-yaml python3-shapely \
         python3-lxml python3-colormath \
         unzip curl git \
-        fonts-noto-core fonts-noto-cjk fonts-dejavu-core \
+        fonts-noto-core fonts-noto-extra \
+        fonts-noto-ui-core fonts-noto-ui-extra \
+        fonts-noto-cjk fonts-noto-color-emoji fonts-noto-mono \
+        fonts-hanazono fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # openstreetmap-carto style, prepared on the host by docker/prepare-renderd.sh
 COPY .osm-carto /opt/osm-carto
+COPY docker/prepare-system-fonts.sh /opt/prepare-system-fonts.sh
+RUN chmod +x /opt/prepare-system-fonts.sh \
+    && /opt/prepare-system-fonts.sh /opt/osm-carto/fonts
 
 WORKDIR /opt/osm-carto
 
@@ -62,9 +69,17 @@ RUN python3 scripts/generate_road_colours.py \
     || echo "WARNING: shield/colour generation failed; roads may look plain"
 
 # style fonts from google/github are unreachable from CN networks in many
-# cases: tolerate failure (fonts-noto-cjk above is the fallback)
-RUN sh scripts/get-fonts.sh || \
-    echo "WARNING: style font download failed; using system Noto fonts"
+# cases: tolerate failure (fonts-noto-cjk above is the fallback). Offline builds
+# can skip this step entirely; preloaded .osm-carto/fonts still takes precedence.
+RUN if [ "$SKIP_FONT_DOWNLOAD" = "1" ]; then \
+        echo "Using preloaded/system fonts (network font download skipped)"; \
+    elif /opt/verify-fonts.sh /opt/osm-carto > /tmp/font-verify.log 2>&1; then \
+        echo "Using SHA-256 verified preloaded fonts"; \
+    else \
+        echo "No complete verified font set; attempting upstream download"; \
+        sh scripts/get-fonts.sh || \
+        echo "WARNING: style font download failed; using system Noto fonts"; \
+    fi
 
 COPY docker/renderd.conf /etc/renderd/renderd.conf
 
@@ -76,6 +91,10 @@ RUN chmod +x /opt/import-osm.sh \
 EXPOSE 7654
 
 COPY docker/renderd-entrypoint.sh /opt/renderd-entrypoint.sh
-RUN chmod +x /opt/renderd-entrypoint.sh
+COPY docker/external-data.manifest /opt/external-data.manifest
+COPY docker/verify-external-data.sh /opt/verify-external-data.sh
+COPY docker/fonts.manifest /opt/fonts.manifest
+COPY docker/verify-fonts.sh /opt/verify-fonts.sh
+RUN chmod +x /opt/renderd-entrypoint.sh /opt/verify-external-data.sh /opt/verify-fonts.sh
 
 ENTRYPOINT ["/opt/renderd-entrypoint.sh"]

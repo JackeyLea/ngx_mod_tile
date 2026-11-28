@@ -28,11 +28,15 @@ if [ -n "$PLUGDIR" ]; then
     sed -i "s|^plugins_dir=.*|plugins_dir=$PLUGDIR|" "$RENDERD_CONF"
 fi
 
-# make the style fonts visible to mapnik/renderd (get-fonts.py downloads them
-# into the style directory; fall back to system fonts)
+# make the style fonts visible to mapnik/renderd. Populate missing fonts from
+# the installed APT packages without overwriting user-supplied files, then link
+# them into the system font search path.
+/opt/prepare-system-fonts.sh "$CARTO_DIR/fonts"
 mkdir -p /usr/share/fonts/truetype/osmcarto
 if [ -d "$CARTO_DIR/fonts" ]; then
     ln -sf "$CARTO_DIR"/fonts/*.ttf /usr/share/fonts/truetype/osmcarto/ 2>/dev/null || true
+    ln -sf "$CARTO_DIR"/fonts/*.otf /usr/share/fonts/truetype/osmcarto/ 2>/dev/null || true
+    ln -sf "$CARTO_DIR"/fonts/*.ttc /usr/share/fonts/truetype/osmcarto/ 2>/dev/null || true
 fi
 
 if [ "$ROLE" = "import" ]; then
@@ -111,7 +115,33 @@ print("[import] removed external layers:", ",".join(removed))
 PYEOF
     else
         echo "[import] fetching external data (land/water/borders)"
-        python3 scripts/get-external-data.py || \
+
+        # If all five upstream archives were preloaded, generate a temporary
+        # file:// manifest so this import never needs the network. Keep the
+        # upstream external-data.yml untouched for normal online builds.
+        EXTERNAL_DATA_CONFIG=external-data.yml
+        if /opt/verify-external-data.sh "$CARTO_DIR"; then
+            EXTERNAL_DATA_CONFIG=/tmp/external-data-offline.yml
+            python3 - <<'PYEOF'
+import os
+from urllib.parse import urlparse
+import yaml
+
+with open("external-data.yml") as f:
+    config = yaml.safe_load(f)
+for source in config["sources"].values():
+    basename = os.path.basename(urlparse(source["url"]).path)
+    source["url"] = "file:///opt/osm-carto/data/" + basename
+with open("/tmp/external-data-offline.yml", "w") as f:
+    yaml.safe_dump(config, f)
+print("[import] using preloaded external-data ZIP files")
+PYEOF
+        else
+            echo "[import] local archives missing or SHA-256 mismatch; using upstream URLs"
+        fi
+
+        # --cache preserves downloaded/preloaded ZIP files for subsequent imports
+        python3 scripts/get-external-data.py --cache -c "$EXTERNAL_DATA_CONFIG" || \
             echo "[import] WARNING: get-external-data.py failed; sea areas will be blank"
     fi
 

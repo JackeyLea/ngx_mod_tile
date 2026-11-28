@@ -35,6 +35,7 @@ services:
       dockerfile: docker/Dockerfile.renderd
       args:
         UBUNTU_VERSION: "26.04"
+        SKIP_FONT_DOWNLOAD: "1"
     image: ngx-mod-tile-renderd:ubuntu26.04
 
   osm-renderd:
@@ -43,6 +44,7 @@ services:
       dockerfile: docker/Dockerfile.renderd
       args:
         UBUNTU_VERSION: "26.04"
+        SKIP_FONT_DOWNLOAD: "1"
     image: ngx-mod-tile-renderd:ubuntu26.04
     # Start only after the schema and PBF import have completed; otherwise
     # Mapnik aborts layer loading while planet_osm_* tables do not exist yet.
